@@ -84,6 +84,7 @@
  * with them due to bugs in both AMD and Intel CPUs.
  */
 
+
 SYM_CODE_START(entry_SYSCALL_64)
 	UNWIND_HINT_ENTRY
 	ENDBR
@@ -808,12 +809,32 @@ SYM_INNER_LABEL(symbi_return_to_usermode, SYM_L_GLOBAL)
 
 	swapgs
 
+	/*
+	 * An IRQ taken on the trampoline sees a kernel CS and can sleep there,
+	 * while other tasks on this CPU overwrite its frame. Keep IF clear until RSP
+	 * is on the user stack. The sti shadow covers the jmp.
+	 */
+	testl	$X86_EFLAGS_IF, (%rsp)
+	jnz	.Lsymbi_ret_sti
+
 	popfq				/* load user flags from kernel stack */
 	movq	0(%rsp), %rcx		/* place the return address in %rcx */
 	movq	8(%rsp), %rsp		/* swing to user stack */
-	
+
 	ANNOTATE_NOENDBR
-	ANNOTATE_RETPOLINE_SAFE 
+	ANNOTATE_RETPOLINE_SAFE
+	jmp	*%rcx
+	int3
+
+.Lsymbi_ret_sti:
+	andl	$~X86_EFLAGS_IF, (%rsp)
+	popfq
+	movq	0(%rsp), %rcx
+	movq	8(%rsp), %rsp
+	sti
+
+	ANNOTATE_NOENDBR
+	ANNOTATE_RETPOLINE_SAFE
 	jmp	*%rcx
 	int3
 #endif
