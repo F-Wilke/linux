@@ -472,6 +472,13 @@ void kernel_fpu_end(void)
 	WARN_ON_FPU(this_cpu_read(kernel_fpu_allowed));
 	this_cpu_write(kernel_fpu_allowed, true);
 
+#ifdef CONFIG_SYMBIOTE
+	/* See __switch_to(): elevated tasks may not pass exit_to_user_mode(). */
+	if (current->symbiote_elevated &&
+	    !(current->flags & (PF_KTHREAD | PF_USER_WORKER)))
+		switch_fpu_return();
+#endif
+
 	if (!irqs_disabled())
 		fpregs_unlock();
 }

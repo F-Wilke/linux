@@ -44,6 +44,7 @@
 #include <asm/processor.h>
 #include <asm/pkru.h>
 #include <asm/fpu/sched.h>
+#include <asm/fpu/api.h>
 #include <asm/mmu_context.h>
 #include <asm/prctl.h>
 #include <asm/desc.h>
@@ -706,6 +707,15 @@ __switch_to(struct task_struct *prev_p, struct task_struct *next_p)
 
 	/* Load the Intel cache allocation PQR MSR. */
 	resctrl_arch_sched_in(next_p);
+
+#ifdef CONFIG_SYMBIOTE
+	/*
+	 * An elevated task can resume user code without passing
+	 * exit_to_user_mode(), so the deferred FPU load must happen now.
+	 */
+	if (next_p->symbiote_elevated && test_thread_flag(TIF_NEED_FPU_LOAD))
+		switch_fpu_return();
+#endif
 
 	return prev_p;
 }
